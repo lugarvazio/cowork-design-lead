@@ -104,6 +104,20 @@ addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey)return;if(e.key
   line(-w,-h+r);curve(-w,-h+r-k,-w+r-k,-h,-w+r,-h);
   return p.map((q,i)=>i%2?y+s*p[i-1]+c*q:x+c*q-s*p[i+1])
  }
+ function cat(q){
+  const half=[
+   397,167,
+   434,129,494,78,529,69,
+   549,64,553,76,554,98,
+   557,146,546,209,538,241,
+   558,270,575,309,575,359,
+   575,450,528,514,458,538,
+   430,548,403,553,379,554
+  ];
+  const p=[243,167,288,154,352,154,397,167,...half.slice(2),342,558,298,558,261,554];
+  for(let i=half.length-4;i>=0;i-=2)p.push(640-half[i],half[i+1]);
+  return p.map((v,i)=>i%2?354+(v-354)*(1-.32*q):320+(v-320)*(1-.29*q))
+ }
  const layers=source.map((rect,i)=>{
   const t=i/67,j=(i%34)/33,b=i<34;
   const m=rect.transform.baseVal.consolidate().matrix;
@@ -112,18 +126,36 @@ addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey)return;if(e.key
   const single=shape(320,286,254-82*q,181-82*q,127-72*q,0,-(87-49*q));
   const swirl=shape(320+119*Math.cos(4.5*t+.9),320+116*Math.sin(4.5*t+.9),171,109,95,148*t-54);
   const pair=shape(b?228:412,b?158:448,178-58*j,113-58*j,87-51*j,0,(b?-1:1)*(53-34*j));
-  return {el:node('path',{'stroke-linejoin':'round'}),states:[start,single,swirl,pair],t}
+  return {el:node('path',{'stroke-linejoin':'round'}),states:[start,single,swirl,pair,cat(q)],t}
  });
  const dots=[[320,286,40,12,1],[228,158,26,8,3],[412,448,26,8,3]].flatMap(([x,y,g,r,state],u)=>[-1,0,1].map(n=>({el:node('circle',{cx:x+g*n,fill:'var(--a)',stroke:'none'}),n,y,r,state,u})));
+ const face=node('g',{opacity:0,stroke:'var(--a)','stroke-width':8,'stroke-linecap':'round',fill:'none'});
+ function feature(tag,attrs){const el=node(tag,attrs);face.append(el);return el}
+ const eyes=[-1,1].map(side=>{
+  const x=320+side*83;
+  for(const sign of [-1,1]){
+   const y=380+sign*10;
+   feature('path',{d:'M'+(320+side*105)+' '+y+'h'+side*18+'l'+side*15+' '+sign*13+'h'+side*22,'stroke-width':5});
+   feature('circle',{cx:320+side*160,cy:y+sign*13,r:7,fill:'var(--a)',stroke:'none'})
+  }
+  return feature('rect',{x:x-14,y:308,width:28,height:53,rx:14,fill:'var(--a)',stroke:'none',style:'animation:none'})
+ });
+ feature('path',{d:'M305 368 Q301 362 310 362 H330 Q339 362 335 368 L324 380 Q320 384 316 380Z',fill:'var(--a)'});
+ feature('path',{d:'M320 377 V389 C320 416 281 421 271 398 M320 389 C320 416 359 421 369 398'});
  function draw(time){
-  const phase=time/4000,idx=Math.floor(phase)%4,progress=phase%1;
+  const phase=time/4000,idx=Math.floor(phase)%5,progress=phase%1;
+  const fcat=ease((phase-3.88)/.14)*ease((4.41-phase)/.13);
+  face.setAttribute('opacity',fcat);
+  face.setAttribute('transform','translate(320 360) scale('+(.8+.2*fcat)+') translate(-320 -360)');
+  const blink=1-.86*Math.exp(-(((phase-4.155)/.021)**2));
+  for(const eye of eyes)eye.setAttribute('transform','translate(0 335) scale(1 '+blink+') translate(0 -335)');
   for(const {el,states,t} of layers){
-   const f=ease((progress-.29-.12*t)/.59),a=states[idx],b=states[(idx+1)%4];
+   const f=ease((progress-.29-.12*t)/.59),a=states[idx],b=states[(idx+1)%5];
    const p=a.map((v,i)=>Math.round((v+(b[i]-v)*f)*100)/100);
    el.setAttribute('d','M'+p[0]+' '+p[1]+'C'+p.slice(2).join(' ')+'Z')
   }
   for(const {el,y,n,r,state,u} of dots){
-   const p=(phase-state+6)%4-2;
+   const p=(phase-state+7)%5-2;
    const scale=ease((p+.09-.023*n)/.13)*ease((.42-p+.023*n)/.13);
    el.setAttribute('r',r*scale);
    el.setAttribute('cy',y-r*.8*Math.exp(-(((p-.16-.047*n-.03*u)/.054)**2)))
@@ -133,7 +165,7 @@ addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey)return;if(e.key
  function tick(now){
   elapsed+=Math.min(now-last,80);last=now;
   if(elapsed>=1650){
-   if(elapsed-lastPaint>=1000/50){draw((elapsed-1650)%16000);lastPaint=elapsed}
+   if(elapsed-lastPaint>=1000/50){draw((elapsed-1650)%20000);lastPaint=elapsed}
   }
   frame=requestAnimationFrame(tick)
  }
@@ -141,8 +173,8 @@ addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey)return;if(e.key
  function sync(){
   cancelAnimationFrame(frame);
   source.forEach(r=>r.style.display=reduced.matches?'':'none');
-  if(reduced.matches){layers.forEach(l=>l.el.removeAttribute('d'));dots.forEach(d=>d.el.setAttribute('r',0));return}
-  if(visible&&!document.hidden){draw(Math.max(0,elapsed-1650)%16000);last=performance.now();frame=requestAnimationFrame(tick)}
+  if(reduced.matches){face.setAttribute("opacity",0);layers.forEach(l=>l.el.removeAttribute('d'));dots.forEach(d=>d.el.setAttribute('r',0));return}
+  if(visible&&!document.hidden){draw(Math.max(0,elapsed-1650)%20000);last=performance.now();frame=requestAnimationFrame(tick)}
  }
  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()}).observe(art);
  document.addEventListener('visibilitychange',sync);reduced.addEventListener('change',sync);
